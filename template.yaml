@@ -34,6 +34,10 @@ Globals:
     CodeUri: src/
     MemorySize: 256
     Timeout: 20
+    LoggingConfig:
+      LogFormat: JSON
+      ApplicationLogLevel: INFO
+      LogGroup: !Ref FunctionLogGroup
     Environment:
       Variables:
         CUSTOMERS_TABLE: !Ref CustomersTable
@@ -315,6 +319,12 @@ Resources:
     Properties:
       Type: STANDARD
       DefinitionUri: statemachines/order_processing.asl.json
+      Logging:
+        Level: ALL
+        IncludeExecutionData: true
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt WorkflowLogGroup.Arn
       DefinitionSubstitutions:
         ValidateOrderFunctionArn: !GetAtt ValidateOrderFunction.Arn
         RegisterOrderFunctionArn: !GetAtt RegisterOrderFunction.Arn
@@ -346,6 +356,18 @@ Resources:
             - Effect: Allow
               Action: dynamodb:UpdateItem
               Resource: !GetAtt OrdersTable.Arn
+            - Effect: Allow
+              Action:
+                - logs:CreateLogDelivery
+                - logs:DeleteLogDelivery
+                - logs:DescribeLogGroups
+                - logs:DescribeResourcePolicies
+                - logs:GetLogDelivery
+                - logs:ListLogDeliveries
+                - logs:PutResourcePolicy
+                - logs:UpdateLogDelivery
+              # These actions do not support resource-level permissions.
+              Resource: "*"
       Events:
         # Starts one execution for every new JSON file under incoming/.
         OrderUploaded:
@@ -399,6 +421,12 @@ Resources:
     Properties:
       Type: STANDARD
       DefinitionUri: statemachines/reporting.asl.json
+      Logging:
+        Level: ALL
+        IncludeExecutionData: true
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt WorkflowLogGroup.Arn
       DefinitionSubstitutions:
         AggregateOrdersFunctionArn: !GetAtt AggregateOrdersFunction.Arn
         WriteReportFunctionArn: !GetAtt WriteReportFunction.Arn
@@ -410,6 +438,18 @@ Resources:
               Resource:
                 - !GetAtt AggregateOrdersFunction.Arn
                 - !GetAtt WriteReportFunction.Arn
+            - Effect: Allow
+              Action:
+                - logs:CreateLogDelivery
+                - logs:DeleteLogDelivery
+                - logs:DescribeLogGroups
+                - logs:DescribeResourcePolicies
+                - logs:GetLogDelivery
+                - logs:ListLogDeliveries
+                - logs:PutResourcePolicy
+                - logs:UpdateLogDelivery
+              # These actions do not support resource-level permissions.
+              Resource: "*"
       Events:
         # EventBridge Scheduler replaces <aws.scheduler.scheduled-time> with the planned
         # start time, so a delayed or repeated start still reports the same period.
@@ -424,6 +464,53 @@ Resources:
             Input: !Sub
               - '{"scheduledTime": "<aws.scheduler.scheduled-time>", "periodMinutes": ${PeriodMinutes}}'
               - PeriodMinutes: !FindInMap [ReportModes, !Ref ReportMode, PeriodMinutes]
+
+  # ---------- Monitoring ----------
+
+  # Shared by all functions. The log stream name contains the function name.
+  FunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+  WorkflowLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      # Step Functions recommends this prefix to stay within resource policy limits.
+      LogGroupName: !Sub /aws/vendedlogs/states/${AWS::StackName}
+      RetentionInDays: 14
+
+  OrderProcessingFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: An order failed for a technical reason. If the execution stopped at RejectOrder, redrive it.
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref OrderProcessingStateMachine
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  ReportingFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A summary report could not be created.
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref ReportingStateMachine
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
 
 Outputs:
   OrdersBucketName:
@@ -446,3 +533,7 @@ Outputs:
     Value: !Ref OrderProcessingStateMachine
   ReportingStateMachineArn:
     Value: !Ref ReportingStateMachine
+  FunctionLogGroupName:
+    Value: !Ref FunctionLogGroup
+  WorkflowLogGroupName:
+    Value: !Ref WorkflowLogGroup

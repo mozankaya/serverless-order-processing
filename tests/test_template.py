@@ -86,3 +86,16 @@ def test_schedule_is_disabled_by_default(template):
     assert template["Parameters"]["ReportScheduleState"]["Default"] == "DISABLED"
     assert schedule["Properties"]["State"] == {"Ref": "ReportScheduleState"}
     assert schedule["Properties"]["ScheduleExpressionTimezone"] == "Europe/Istanbul"
+
+
+@pytest.mark.parametrize(
+    ("alarm", "state_machine"),
+    [
+        ("OrderProcessingFailedAlarm", "OrderProcessingStateMachine"),
+        ("ReportingFailedAlarm", "ReportingStateMachine"),
+    ],
+)
+def test_failed_executions_trigger_an_alarm(alarm, state_machine):
+    assert properties(alarm)["MetricName"] == "ExecutionsFailed"
+    (dimension,) = properties(alarm)["Dimensions"]
+    assert dimension["Value"] == {"Ref": state_machine}

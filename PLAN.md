@@ -189,6 +189,13 @@ If it is interrupted between steps, the same call safely continues from `REJECTI
 
 `RejectOrder` has Retry but no Catch. When retries are exhausted, the execution fails at this step and a CloudWatch alarm is triggered. After the problem is fixed, a redrive continues from `RejectOrder`; earlier steps do not run again. If a Catch led to a Fail state, the redrive would start from that Fail state and compensation would not run again.
 
+### 4.5 Monitoring
+
+- All functions write JSON logs to one log group. The log stream name contains the function name.
+- Both workflows write their execution events, including input and output, to a second log group. Both log groups keep data for 14 days.
+- One CloudWatch alarm per workflow is triggered by `ExecutionsFailed`. Business rejections end in a Succeed state and do not trigger it.
+- The alarms do not send messages. Their state is visible in the CloudWatch console.
+
 ## 5. Business assumptions
 
 | Topic | Decision | Reason |

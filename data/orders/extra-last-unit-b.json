@@ -1,0 +1,12 @@
+{
+  "orderId": "ORD-X04B",
+  "customerId": "CUST-103",
+  "items": [
+    {
+      "productId": "P400",
+      "quantity": 1
+    }
+  ],
+  "paymentMethod": "CREDIT_CARD",
+  "deliveryType": "STANDARD"
+}

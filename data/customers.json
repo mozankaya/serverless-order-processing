@@ -1,0 +1,17 @@
+[
+  {
+    "customerId": "CUST-101",
+    "name": "Alice Johnson",
+    "eligibilityStatus": "ELIGIBLE"
+  },
+  {
+    "customerId": "CUST-102",
+    "name": "Brian Smith",
+    "eligibilityStatus": "BLOCKED"
+  },
+  {
+    "customerId": "CUST-103",
+    "name": "Carol Davis",
+    "eligibilityStatus": "ELIGIBLE"
+  }
+]

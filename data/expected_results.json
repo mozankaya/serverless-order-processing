@@ -1,0 +1,82 @@
+{
+  "t01-valid-order": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 9100
+  },
+  "t02-invalid-order": {
+    "result": "OrderRejected",
+    "status": "REJECTED",
+    "rejectionReason": "INVALID_ORDER"
+  },
+  "t03-insufficient-stock": {
+    "result": "OrderRejected",
+    "status": "REJECTED",
+    "rejectionReason": "INSUFFICIENT_STOCK"
+  },
+  "t04-blocked-customer": {
+    "result": "OrderRejected",
+    "status": "REJECTED",
+    "rejectionReason": "CUSTOMER_BLOCKED"
+  },
+  "t05-multiple-products": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 63105
+  },
+  "t06-temporary-payment-failure": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 4550,
+    "paymentAttempts": 3
+  },
+  "t07-permanent-payment-failure": {
+    "result": "OrderRejected",
+    "status": "REJECTED",
+    "rejectionReason": "PAYMENT_DECLINED",
+    "paymentAttempts": 1
+  },
+  "t08-duplicate-order": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 12000
+  },
+  "t09-inventory-update": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 36000
+  },
+  "t10-price-change": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 39900
+  },
+  "extra-failure-after-payment": {
+    "result": "ProcessingFailed",
+    "status": "REJECTED",
+    "rejectionReason": "CONFIRMATION_FAILED",
+    "paymentStatus": "REFUNDED"
+  },
+  "extra-notification-failure": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 4550,
+    "notificationStatus": "FAILED"
+  },
+  "extra-payment-unavailable": {
+    "result": "OrderRejected",
+    "status": "REJECTED",
+    "rejectionReason": "PAYMENT_UNAVAILABLE",
+    "paymentAttempts": 4
+  },
+  "extra-last-unit-a": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 25000
+  },
+  "extra-last-unit-b": {
+    "result": "OrderConfirmed",
+    "status": "CONFIRMED",
+    "totalCents": 25000
+  }
+}

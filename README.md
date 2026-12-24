@@ -12,7 +12,9 @@ This project is under development. See [PLAN.md](PLAN.md) for the design and imp
 | `samconfig.toml` | SAM CLI settings (no credentials) |
 | `src/` | Lambda function source code |
 | `statemachines/` | Step Functions workflow definitions |
-| `data/` | Sample data and order files |
+| `data/` | Sample customers, products, order files and expected results |
+| `docs/` | Test scenarios |
+| `scripts/` | Database initialization |
 | `tests/` | Automated tests |
 
 ## Run the tests

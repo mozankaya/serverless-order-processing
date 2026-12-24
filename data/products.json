@@ -1,0 +1,30 @@
+[
+  {
+    "productId": "P100",
+    "name": "Wireless Headphones",
+    "unitPriceCents": 12000,
+    "availableQuantity": 50,
+    "reservedQuantity": 0
+  },
+  {
+    "productId": "P200",
+    "name": "USB-C Charger",
+    "unitPriceCents": 4550,
+    "availableQuantity": 30,
+    "reservedQuantity": 0
+  },
+  {
+    "productId": "P300",
+    "name": "Smart Watch",
+    "unitPriceCents": 39900,
+    "availableQuantity": 10,
+    "reservedQuantity": 0
+  },
+  {
+    "productId": "P400",
+    "name": "Limited Edition Speaker",
+    "unitPriceCents": 25000,
+    "availableQuantity": 1,
+    "reservedQuantity": 0
+  }
+]

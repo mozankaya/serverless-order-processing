@@ -1,0 +1,15 @@
+{
+  "orderId": "ORD-X03",
+  "customerId": "CUST-101",
+  "items": [
+    {
+      "productId": "P200",
+      "quantity": 1
+    }
+  ],
+  "paymentMethod": "CREDIT_CARD",
+  "deliveryType": "STANDARD",
+  "simulation": {
+    "payment": "PERSISTENT_TEMPORARY_FAILURE"
+  }
+}
