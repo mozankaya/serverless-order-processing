@@ -1,0 +1,18 @@
+# Assignment document
+*.docx
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# SAM build output
+.aws-sam/
+
+# Secrets and local configuration
+.env
+.env.*
+.aws/
+*.pem
+*.key
