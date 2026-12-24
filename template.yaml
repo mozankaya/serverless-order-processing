@@ -282,6 +282,62 @@ Resources:
                 - dynamodb:UpdateItem
               Resource: !GetAtt OrdersTable.Arn
 
+  # ---------- Order processing workflow ----------
+
+  OrderProcessingStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      DefinitionUri: statemachines/order_processing.asl.json
+      DefinitionSubstitutions:
+        ValidateOrderFunctionArn: !GetAtt ValidateOrderFunction.Arn
+        RegisterOrderFunctionArn: !GetAtt RegisterOrderFunction.Arn
+        CheckCustomerFunctionArn: !GetAtt CheckCustomerFunction.Arn
+        CheckProductFunctionArn: !GetAtt CheckProductFunction.Arn
+        CalculateTotalFunctionArn: !GetAtt CalculateTotalFunction.Arn
+        ReserveInventoryFunctionArn: !GetAtt ReserveInventoryFunction.Arn
+        ProcessPaymentFunctionArn: !GetAtt ProcessPaymentFunction.Arn
+        ConfirmOrderFunctionArn: !GetAtt ConfirmOrderFunction.Arn
+        RejectOrderFunctionArn: !GetAtt RejectOrderFunction.Arn
+        SendNotificationFunctionArn: !GetAtt SendNotificationFunction.Arn
+        OrdersTableName: !Ref OrdersTable
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource:
+                - !GetAtt ValidateOrderFunction.Arn
+                - !GetAtt RegisterOrderFunction.Arn
+                - !GetAtt CheckCustomerFunction.Arn
+                - !GetAtt CheckProductFunction.Arn
+                - !GetAtt CalculateTotalFunction.Arn
+                - !GetAtt ReserveInventoryFunction.Arn
+                - !GetAtt ProcessPaymentFunction.Arn
+                - !GetAtt ConfirmOrderFunction.Arn
+                - !GetAtt RejectOrderFunction.Arn
+                - !GetAtt SendNotificationFunction.Arn
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt OrdersTable.Arn
+      Events:
+        # Starts one execution for every new JSON file under incoming/.
+        OrderUploaded:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source:
+                - aws.s3
+              detail-type:
+                - Object Created
+              detail:
+                bucket:
+                  name:
+                    - !Ref OrdersBucket
+                object:
+                  key:
+                    - wildcard: incoming/*.json
+
 Outputs:
   OrdersBucketName:
     Description: Upload order files to the incoming/ prefix of this bucket.
@@ -299,3 +355,5 @@ Outputs:
     Value: !Ref OrderItemsTable
   PaymentsTableName:
     Value: !Ref PaymentsTable
+  OrderProcessingStateMachineArn:
+    Value: !Ref OrderProcessingStateMachine

@@ -1,0 +1,736 @@
+{
+  "Comment": "Processes one order file uploaded to S3.",
+  "QueryLanguage": "JSONata",
+  "StartAt": "ValidateOrder",
+  "States": {
+    "ValidateOrder": {
+      "Type": "Task",
+      "Comment": "Read the uploaded file from S3 and validate it.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${ValidateOrderFunctionArn}",
+        "Payload": {
+          "bucket": "{% $states.input.detail.bucket.name %}",
+          "key": "{% $states.input.detail.object.key %}",
+          "versionId": "{% $states.input.detail.object.`version-id` %}"
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Assign": {
+        "executionArn": "{% $states.context.Execution.Id %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Next": "IsOrderValid"
+    },
+    "IsOrderValid": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $states.input.valid %}",
+          "Assign": {
+            "order": "{% $states.input.order %}",
+            "orderId": "{% $states.input.order.orderId %}",
+            "simulation": "{% $states.input.order.simulation %}"
+          },
+          "Next": "RegisterOrder"
+        }
+      ],
+      "Assign": {
+        "orderId": "{% $states.input.invalidOrder.orderId %}",
+        "simulation": {},
+        "rejection": {
+          "invalidOrder": "{% $states.input.invalidOrder %}",
+          "executionArn": "{% $executionArn %}",
+          "failureType": "BUSINESS"
+        }
+      },
+      "Default": "RejectOrder"
+    },
+    "RegisterOrder": {
+      "Type": "Task",
+      "Comment": "Claim the order ID so that the order is processed only once.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${RegisterOrderFunctionArn}",
+        "Payload": {
+          "order": "{% $order %}",
+          "executionArn": "{% $executionArn %}"
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Output": "{% $states.result.Payload %}",
+      "Next": "IsDuplicate"
+    },
+    "IsDuplicate": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $states.input.duplicate %}",
+          "Next": "DuplicateIgnored"
+        }
+      ],
+      "Default": "CheckOrder"
+    },
+    "CheckOrder": {
+      "Type": "Parallel",
+      "Comment": "The customer and the products do not depend on each other.",
+      "Branches": [
+        {
+          "StartAt": "CheckCustomer",
+          "States": {
+            "CheckCustomer": {
+              "Type": "Task",
+              "Comment": "Check that the customer exists and is not blocked.",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Arguments": {
+                "FunctionName": "${CheckCustomerFunctionArn}",
+                "Payload": {
+                  "customerId": "{% $order.customerId %}"
+                }
+              },
+              "TimeoutSeconds": 30,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Lambda.TooManyRequestsException",
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "TransientDatabaseError"
+                  ],
+                  "IntervalSeconds": 1,
+                  "MaxAttempts": 6,
+                  "BackoffRate": 2,
+                  "MaxDelaySeconds": 30,
+                  "JitterStrategy": "FULL"
+                },
+                {
+                  "ErrorEquals": [
+                    "States.ALL"
+                  ],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2
+                }
+              ],
+              "Output": "{% $states.result.Payload %}",
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "CheckProducts",
+          "States": {
+            "CheckProducts": {
+              "Type": "Map",
+              "Comment": "Check the price and stock of every product.",
+              "Items": "{% $order.items %}",
+              "MaxConcurrency": 5,
+              "ItemProcessor": {
+                "ProcessorConfig": {
+                  "Mode": "INLINE"
+                },
+                "StartAt": "CheckProduct",
+                "States": {
+                  "CheckProduct": {
+                    "Type": "Task",
+                    "Comment": "Read the price and stock of one product.",
+                    "Resource": "arn:aws:states:::lambda:invoke",
+                    "Arguments": {
+                      "FunctionName": "${CheckProductFunctionArn}",
+                      "Payload": {
+                        "productId": "{% $states.input.productId %}",
+                        "quantity": "{% $states.input.quantity %}"
+                      }
+                    },
+                    "TimeoutSeconds": 30,
+                    "Retry": [
+                      {
+                        "ErrorEquals": [
+                          "Lambda.TooManyRequestsException",
+                          "Lambda.ServiceException",
+                          "Lambda.AWSLambdaException",
+                          "Lambda.SdkClientException",
+                          "TransientDatabaseError"
+                        ],
+                        "IntervalSeconds": 1,
+                        "MaxAttempts": 6,
+                        "BackoffRate": 2,
+                        "MaxDelaySeconds": 30,
+                        "JitterStrategy": "FULL"
+                      },
+                      {
+                        "ErrorEquals": [
+                          "States.ALL"
+                        ],
+                        "IntervalSeconds": 2,
+                        "MaxAttempts": 2,
+                        "BackoffRate": 2
+                      }
+                    ],
+                    "Output": "{% $states.result.Payload %}",
+                    "End": true
+                  }
+                }
+              },
+              "End": true
+            }
+          }
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "CHECKS_FAILED",
+              "failureType": "TECHNICAL"
+            }
+          },
+          "Next": "RejectOrder"
+        }
+      ],
+      "Assign": {
+        "products": "{% [$states.result[1]] %}"
+      },
+      "Output": {
+        "customer": "{% $states.result[0] %}",
+        "unavailable": "{% [$states.result[1][available = false]] %}"
+      },
+      "Next": "AreChecksPassed"
+    },
+    "AreChecksPassed": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $not($states.input.customer.eligible) %}",
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "{% $states.input.customer.reason %}",
+              "failureType": "BUSINESS"
+            }
+          },
+          "Next": "RejectOrder"
+        },
+        {
+          "Condition": "{% $count($states.input.unavailable) > 0 %}",
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "{% $states.input.unavailable[0].reason %}",
+              "failureType": "BUSINESS"
+            }
+          },
+          "Next": "RejectOrder"
+        }
+      ],
+      "Default": "CalculateTotal"
+    },
+    "CalculateTotal": {
+      "Type": "Task",
+      "Comment": "Apply the discount and the delivery charge.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${CalculateTotalFunctionArn}",
+        "Payload": {
+          "items": "{% $products %}",
+          "deliveryType": "{% $order.deliveryType %}"
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "PRICING_FAILED",
+              "failureType": "TECHNICAL"
+            }
+          },
+          "Next": "RejectOrder"
+        }
+      ],
+      "Assign": {
+        "totals": "{% $states.result.Payload %}"
+      },
+      "Next": "ReserveInventory"
+    },
+    "ReserveInventory": {
+      "Type": "Task",
+      "Comment": "Reserve all products in one transaction before taking the payment.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${ReserveInventoryFunctionArn}",
+        "Payload": {
+          "orderId": "{% $orderId %}",
+          "items": "{% $products %}",
+          "totals": "{% $totals %}"
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "OrderStateError"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "RESERVATION_FAILED",
+              "failureType": "TECHNICAL"
+            }
+          },
+          "Next": "RejectOrder"
+        }
+      ],
+      "Output": "{% $states.result.Payload %}",
+      "Next": "IsStockReserved"
+    },
+    "IsStockReserved": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $states.input.reserved %}",
+          "Next": "ProcessPayment"
+        }
+      ],
+      "Assign": {
+        "rejection": {
+          "orderId": "{% $orderId %}",
+          "reason": "{% $states.input.reason %}",
+          "failureType": "BUSINESS"
+        }
+      },
+      "Default": "RejectOrder"
+    },
+    "ProcessPayment": {
+      "Type": "Task",
+      "Comment": "Take the payment. Temporary failures are retried and declined payments are not.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${ProcessPaymentFunctionArn}",
+        "Payload": {
+          "orderId": "{% $orderId %}",
+          "amountCents": "{% $totals.totalCents %}",
+          "paymentMethod": "{% $order.paymentMethod %}",
+          "simulation": "{% $simulation %}"
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "PermanentPaymentError",
+            "OrderStateError"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "ErrorEquals": [
+            "TemporaryPaymentError"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        },
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "PermanentPaymentError"
+          ],
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "PAYMENT_DECLINED",
+              "failureType": "BUSINESS"
+            }
+          },
+          "Next": "RejectOrder"
+        },
+        {
+          "ErrorEquals": [
+            "TemporaryPaymentError"
+          ],
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "PAYMENT_UNAVAILABLE",
+              "failureType": "BUSINESS"
+            }
+          },
+          "Next": "RejectOrder"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "PAYMENT_FAILED",
+              "failureType": "TECHNICAL"
+            }
+          },
+          "Next": "RejectOrder"
+        }
+      ],
+      "Next": "ConfirmOrder"
+    },
+    "ConfirmOrder": {
+      "Type": "Task",
+      "Comment": "Confirm the order and make the stock deduction final.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${ConfirmOrderFunctionArn}",
+        "Payload": {
+          "orderId": "{% $orderId %}",
+          "simulation": "{% $simulation %}"
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "OrderStateError"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Assign": {
+            "rejection": {
+              "orderId": "{% $orderId %}",
+              "reason": "CONFIRMATION_FAILED",
+              "failureType": "TECHNICAL"
+            }
+          },
+          "Next": "RejectOrder"
+        }
+      ],
+      "Assign": {
+        "orderStatus": "{% $states.result.Payload.status %}"
+      },
+      "Next": "SendNotification"
+    },
+    "RejectOrder": {
+      "Type": "Task",
+      "Comment": "Refund the payment, release the stock and reject the order. There is intentionally no Catch: if this step fails, the execution stops here and a redrive continues from it.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${RejectOrderFunctionArn}",
+        "Payload": "{% $rejection %}"
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Assign": {
+        "orderStatus": "{% $states.result.Payload.status %}"
+      },
+      "Next": "SendNotification"
+    },
+    "SendNotification": {
+      "Type": "Task",
+      "Comment": "Notify the customer. A failure does not change the order.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${SendNotificationFunctionArn}",
+        "Payload": {
+          "orderId": "{% $orderId %}",
+          "simulation": "{% $simulation %}"
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "RecordNotificationFailure"
+        }
+      ],
+      "Next": "SelectResult"
+    },
+    "RecordNotificationFailure": {
+      "Type": "Task",
+      "Comment": "Store notificationStatus=FAILED without a Lambda function. The workflow continues even if this write fails.",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Arguments": {
+        "TableName": "${OrdersTableName}",
+        "Key": {
+          "orderId": {
+            "S": "{% $orderId %}"
+          }
+        },
+        "UpdateExpression": "SET notificationStatus = :failed",
+        "ConditionExpression": "attribute_not_exists(notificationStatus)",
+        "ExpressionAttributeValues": {
+          ":failed": {
+            "S": "FAILED"
+          }
+        }
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "DynamoDB.ConditionalCheckFailedException"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "SelectResult"
+        }
+      ],
+      "Next": "SelectResult"
+    },
+    "SelectResult": {
+      "Type": "Choice",
+      "Comment": "RejectOrder returns CONFIRMED if the order was already confirmed and nothing was reverted.",
+      "Choices": [
+        {
+          "Condition": "{% $orderStatus = 'CONFIRMED' %}",
+          "Next": "OrderConfirmed"
+        },
+        {
+          "Condition": "{% $rejection.failureType = 'TECHNICAL' %}",
+          "Next": "ProcessingFailed"
+        }
+      ],
+      "Default": "OrderRejected"
+    },
+    "OrderConfirmed": {
+      "Type": "Succeed"
+    },
+    "OrderRejected": {
+      "Type": "Succeed",
+      "Comment": "Rejected by a business rule."
+    },
+    "DuplicateIgnored": {
+      "Type": "Succeed",
+      "Comment": "The order ID belongs to another execution."
+    },
+    "ProcessingFailed": {
+      "Type": "Fail",
+      "Comment": "A technical failure. RejectOrder has already reverted the payment and the stock.",
+      "Error": "ProcessingFailed",
+      "Cause": "{% 'Order ' & $orderId & ' was rejected and reverted: ' & $rejection.reason %}"
+    }
+  }
+}

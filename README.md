@@ -25,3 +25,9 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 sam validate
 ```
+
+The workflow tests run the real definition through the Step Functions `TestState` API. They need an active `aws login` session, but they create no AWS resources:
+
+```powershell
+.venv\Scripts\python -m pytest -m aws
+```

@@ -49,13 +49,25 @@ Trigger: a file is uploaded to `incoming/*.json` in the order bucket and an Even
 | Step | Error | Result |
 |---|---|---|
 | `ValidateOrder`, `RegisterOrder` | Unexpected error | Retry; when retries are exhausted, the execution fails at this step. There is nothing to compensate yet, and the execution can be redriven |
-| Parallel/Map, `CalculateTotal`, `ReserveInventory`, `ProcessPayment`, `ConfirmOrder` | Unexpected error | Retry if transient; then Catch to `RejectOrder`, followed by `ProcessingFailed` |
+| Parallel/Map, `CalculateTotal`, `ReserveInventory`, `ProcessPayment`, `ConfirmOrder` | Unexpected error | Retry; then Catch to `RejectOrder`, followed by `ProcessingFailed` |
 | `ReserveInventory` | Insufficient stock | `RejectOrder`, followed by `OrderRejected` |
 | `ProcessPayment` | Permanent payment failure | No retry; `RejectOrder`, followed by `OrderRejected` |
 | `ProcessPayment` | Temporary failure, retries exhausted | `RejectOrder`, followed by `OrderRejected` |
 | `RejectOrder` | Any error | Retry; when retries are exhausted there is **no Catch**, so the execution fails at this step |
 | `SendNotification` | Any error | Retry; then Catch to `RecordNotificationFailure` |
 | `RecordNotificationFailure` | Any error | Retry; then Catch to the final Choice state. The order result does not change |
+
+**Retry rules**
+
+- Lambda throttling, Lambda service errors and `TransientDatabaseError`: up to 6 retries with exponential backoff and jitter.
+- `TemporaryPaymentError`: up to 3 retries.
+- `PermanentPaymentError` and `OrderStateError`: no retry in the inventory, payment and confirmation steps, because the result would not change.
+- Any other error: up to 2 retries.
+
+**Rejection reasons set by the workflow**
+
+- Business: `PAYMENT_DECLINED`, `PAYMENT_UNAVAILABLE`, and the reasons returned by the checks and by `ReserveInventory`.
+- Technical: `CHECKS_FAILED`, `PRICING_FAILED`, `RESERVATION_FAILED`, `PAYMENT_FAILED`, `CONFIRMATION_FAILED`. Each one identifies the step that failed.
 
 `RejectOrder` receives a `failureType` field, either `BUSINESS` or `TECHNICAL`. This field determines the final state.
 

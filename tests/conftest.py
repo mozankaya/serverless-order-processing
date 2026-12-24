@@ -19,6 +19,9 @@ TABLES = {
     "PAYMENTS_TABLE": "PaymentsTable",
 }
 
+# Step Functions calls are not mocked. Only the tests in tests/aws make them.
+MOTO_CONFIG = {"core": {"passthrough": {"urls": [r"https://[^/]*states\."]}}}
+
 
 @pytest.fixture(scope="session")
 def template():
@@ -34,7 +37,7 @@ def aws(monkeypatch, template):
     for variable, table in TABLES.items():
         monkeypatch.setenv(variable, table)
 
-    with mock_aws():
+    with mock_aws(config=MOTO_CONFIG):
         db._resource.cache_clear()
         validate_order._s3.cache_clear()
         client = boto3.client("dynamodb")
