@@ -2,7 +2,7 @@
 
 SE 4458 Assignment 3. Technologies: AWS SAM, Python, DynamoDB, Step Functions Standard Workflows.
 
-**Status:** Approved.
+**Status:** Implemented and deployed. The current documentation is in [README.md](README.md).
 
 ## 1. Lambda functions
 
