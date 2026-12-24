@@ -42,7 +42,7 @@ Trigger: a file is uploaded to `incoming/*.json` in the order bucket and an Even
 
 - `MaxConcurrency: 5` limits how many Lambda invocations a single order can start at once.
 - The Retry configuration of every Lambda task includes `Lambda.TooManyRequestsException`, together with the other transient Lambda service errors.
-- The Lambda concurrency limit of the account is checked before deployment. The limit in `eu-north-1` was 400 on 2026-12-24; it is checked again in step 6.
+- The Lambda concurrency limit of the account is checked before deployment. The limit in `eu-north-1` was 400 on 2026-12-25.
 
 **Error routing**
 

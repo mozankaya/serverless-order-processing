@@ -4,6 +4,7 @@ from pathlib import Path
 
 import boto3
 import pytest
+from botocore.config import Config
 from cfnlint.decode import cfn_yaml
 from moto import mock_aws
 
@@ -68,6 +69,8 @@ def step_functions():
         aws_access_key_id=credentials.access_key,
         aws_secret_access_key=credentials.secret_key,
         aws_session_token=credentials.token,
+        # TestState has a low request rate limit, so the client slows down when throttled.
+        config=Config(retries={"mode": "adaptive", "total_max_attempts": 10}),
     )
 
 
