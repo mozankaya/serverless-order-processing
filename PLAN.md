@@ -231,7 +231,7 @@ If it is interrupted between steps, the same call safely continues from `REJECTI
 - **Account:** standard account, Free plan, new project-based experience.
 - **Region:** `eu-north-1` (Stockholm). All resources are created in this Region.
 - **Authentication:** `aws login`. No access keys are created. SAM CLI 1.176.0 was verified to use this session directly, so a `credential_process` profile is not needed.
-- **EventBridge Scheduler:** read access was verified in `eu-north-1`. Creating a schedule is first tested during deployment.
+- **EventBridge Scheduler:** verified in `eu-north-1`. The schedule started the reporting workflow automatically.
 - **Sensitive information:** keys, passwords, tokens and account IDs are not added to the repository.
 
 ## 7. Implementation steps

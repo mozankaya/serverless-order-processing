@@ -13,8 +13,8 @@ This project is under development. See [PLAN.md](PLAN.md) for the design and imp
 | `src/` | Lambda function source code |
 | `statemachines/` | Step Functions workflow definitions |
 | `data/` | Sample customers, products, order files and expected results |
-| `docs/` | Test scenarios |
-| `scripts/` | Database initialization |
+| `docs/` | Test scenarios and results |
+| `scripts/` | Database initialization and scenario tests on AWS |
 | `tests/` | Automated tests |
 
 ## Run the tests
