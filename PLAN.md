@@ -160,7 +160,7 @@ If the transaction is cancelled, `CancellationReasons` is examined in this order
 1. If the order is `CONFIRMED`, it reverts nothing and reports this. If the order is `REJECTED`, it returns success.
 2. It changes the status from `PROCESSING` to `REJECTING`. From this point, a late payment or confirmation call fails its condition.
 3. In one transaction:
-   - If the payment is `SUCCEEDED`, it is set to `REFUNDED`.
+   - If the payment is `SUCCEEDED`, it is set to `REFUNDED`. If it is still `PENDING`, it is set to `FAILED`.
    - **Only if `inventoryStatus=RESERVED`**, stock is returned and `RELEASED` is stored.
    - The order is set to `REJECTED`, and `processedAt` and `reportDate` are stored.
 
@@ -189,6 +189,16 @@ If it is interrupted between steps, the same call safely continues from `REJECTI
 | Reporting window | Ends 1 minute before the scheduled time | Allows for GSI replication delay |
 | Report scope | `CONFIRMED` and `REJECTED`. Duplicates and orders in progress are excluded | "Processed" means that the order has a final result |
 | Period without orders | A report with zero values is written | A missing report would look like a failure |
+
+**Values of the `simulation` field**
+
+| Field | Value | Effect |
+|---|---|---|
+| `payment` | `TEMPORARY_FAILURE` | The first two attempts fail and the third succeeds |
+| `payment` | `PERSISTENT_TEMPORARY_FAILURE` | Every attempt fails with a temporary error |
+| `payment` | `PERMANENT_FAILURE` | The payment is declined |
+| `confirmation` | `FAILURE` | `ConfirmOrder` fails after a successful payment |
+| `notification` | `FAILURE` | The notification cannot be sent |
 
 ## 6. AWS environment
 

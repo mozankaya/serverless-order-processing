@@ -1,5 +1,6 @@
 """Checks the storage design in template.yaml without calling AWS."""
 
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -60,3 +61,20 @@ def test_buckets_block_public_access(bucket):
 
     assert len(settings) == 4
     assert all(value is True for value in settings.values())
+
+
+def functions():
+    return {
+        name: resource["Properties"]
+        for name, resource in RESOURCES.items()
+        if resource["Type"] == "AWS::Serverless::Function"
+    }
+
+
+def test_every_function_has_its_own_handler():
+    handlers = [function["Handler"] for function in functions().values()]
+
+    assert len(handlers) == len(set(handlers)) == 10
+    for handler in handlers:
+        module, name = handler.rsplit(".", 1)
+        assert callable(getattr(import_module(module), name))

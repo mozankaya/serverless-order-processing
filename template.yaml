@@ -2,6 +2,20 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Serverless order processing with Step Functions, Lambda, EventBridge and DynamoDB.
 
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: src/
+    MemorySize: 256
+    Timeout: 20
+    Environment:
+      Variables:
+        CUSTOMERS_TABLE: !Ref CustomersTable
+        PRODUCTS_TABLE: !Ref ProductsTable
+        ORDERS_TABLE: !Ref OrdersTable
+        ORDER_ITEMS_TABLE: !Ref OrderItemsTable
+        PAYMENTS_TABLE: !Ref PaymentsTable
+
 Resources:
   # ---------- Storage: S3 ----------
 
@@ -107,6 +121,166 @@ Resources:
       KeySchema:
         - AttributeName: orderId
           KeyType: HASH
+
+  # ---------- Order processing functions ----------
+  # Each function can access only the tables and actions that it uses.
+
+  ValidateOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.validate_order.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: s3:GetObjectVersion
+              Resource: !Sub "${OrdersBucket.Arn}/incoming/*"
+
+  RegisterOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.register_order.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt OrdersTable.Arn
+
+  CheckCustomerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.check_customer.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt CustomersTable.Arn
+
+  CheckProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.check_product.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt ProductsTable.Arn
+
+  CalculateTotalFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.calculate_total.handler
+
+  ReserveInventoryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.reserve_inventory.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt OrdersTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt ProductsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt OrderItemsTable.Arn
+
+  ProcessPaymentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.process_payment.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:ConditionCheckItem
+              Resource: !GetAtt OrdersTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt PaymentsTable.Arn
+
+  ConfirmOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.confirm_order.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt OrdersTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource: !GetAtt OrderItemsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:ConditionCheckItem
+              Resource: !GetAtt PaymentsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt ProductsTable.Arn
+
+  RejectOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.reject_order.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt OrdersTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource: !GetAtt OrderItemsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt PaymentsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt ProductsTable.Arn
+
+  SendNotificationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: orders.send_notification.handler
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt OrdersTable.Arn
 
 Outputs:
   OrdersBucketName:
