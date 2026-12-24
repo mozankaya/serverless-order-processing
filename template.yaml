@@ -2,6 +2,32 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Serverless order processing with Step Functions, Lambda, EventBridge and DynamoDB.
 
+Parameters:
+  ReportScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Description: Turns the reporting schedule on or off.
+  ReportMode:
+    Type: String
+    Default: DAILY
+    AllowedValues:
+      - DAILY
+      - DEMO
+    Description: DAILY reports the last 24 hours at 23:00. DEMO reports the last 5 minutes every 5 minutes.
+
+Mappings:
+  # The interval and the period are defined together, so reports have no gaps or overlaps.
+  ReportModes:
+    DAILY:
+      Schedule: cron(0 23 * * ? *)
+      PeriodMinutes: 1440
+    DEMO:
+      Schedule: cron(0/5 * * * ? *)
+      PeriodMinutes: 5
+
 Globals:
   Function:
     Runtime: python3.12
@@ -338,6 +364,67 @@ Resources:
                   key:
                     - wildcard: incoming/*.json
 
+  # ---------- Reporting ----------
+
+  AggregateOrdersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: reports.aggregate_orders.handler
+      # A busy day can require many query pages.
+      MemorySize: 512
+      Timeout: 300
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub "${OrdersTable.Arn}/index/ReportDateIndex"
+
+  WriteReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: reports.write_report.handler
+      Environment:
+        Variables:
+          REPORTS_BUCKET: !Ref ReportsBucket
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub "${ReportsBucket.Arn}/reports/*"
+
+  ReportingStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      DefinitionUri: statemachines/reporting.asl.json
+      DefinitionSubstitutions:
+        AggregateOrdersFunctionArn: !GetAtt AggregateOrdersFunction.Arn
+        WriteReportFunctionArn: !GetAtt WriteReportFunction.Arn
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource:
+                - !GetAtt AggregateOrdersFunction.Arn
+                - !GetAtt WriteReportFunction.Arn
+      Events:
+        # EventBridge Scheduler replaces <aws.scheduler.scheduled-time> with the planned
+        # start time, so a delayed or repeated start still reports the same period.
+        ReportSchedule:
+          Type: ScheduleV2
+          Properties:
+            State: !Ref ReportScheduleState
+            ScheduleExpression: !FindInMap [ReportModes, !Ref ReportMode, Schedule]
+            ScheduleExpressionTimezone: Europe/Istanbul
+            FlexibleTimeWindow:
+              Mode: "OFF"
+            Input: !Sub
+              - '{"scheduledTime": "<aws.scheduler.scheduled-time>", "periodMinutes": ${PeriodMinutes}}'
+              - PeriodMinutes: !FindInMap [ReportModes, !Ref ReportMode, PeriodMinutes]
+
 Outputs:
   OrdersBucketName:
     Description: Upload order files to the incoming/ prefix of this bucket.
@@ -357,3 +444,5 @@ Outputs:
     Value: !Ref PaymentsTable
   OrderProcessingStateMachineArn:
     Value: !Ref OrderProcessingStateMachine
+  ReportingStateMachineArn:
+    Value: !Ref ReportingStateMachine

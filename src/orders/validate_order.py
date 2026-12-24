@@ -3,9 +3,8 @@
 import hashlib
 import json
 import re
-from functools import lru_cache
 
-import boto3
+from shared.storage import s3
 
 MAX_FILE_BYTES = 100_000
 MAX_PRODUCTS = 20
@@ -23,11 +22,6 @@ SIMULATIONS = {
     "notification": {"FAILURE"},
 }
 ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
-
-
-@lru_cache(maxsize=None)
-def _s3():
-    return boto3.client("s3")
 
 
 def handler(event, context):
@@ -49,7 +43,7 @@ def handler(event, context):
 
 
 def _read_document(bucket, key, version_id):
-    response = _s3().get_object(Bucket=bucket, Key=key, VersionId=version_id)
+    response = s3().get_object(Bucket=bucket, Key=key, VersionId=version_id)
     if response["ContentLength"] > MAX_FILE_BYTES:
         return None, [f"file must not exceed {MAX_FILE_BYTES} bytes"]
     try:

@@ -7,8 +7,7 @@ import pytest
 from cfnlint.decode import cfn_yaml
 from moto import mock_aws
 
-from orders import validate_order
-from shared import db
+from shared import db, storage
 
 TEMPLATE_PATH = Path(__file__).parent.parent / "template.yaml"
 TABLES = {
@@ -39,7 +38,7 @@ def aws(monkeypatch, template):
 
     with mock_aws(config=MOTO_CONFIG):
         db._resource.cache_clear()
-        validate_order._s3.cache_clear()
+        storage.s3.cache_clear()
         client = boto3.client("dynamodb")
         for table in TABLES.values():
             client.create_table(
@@ -47,7 +46,29 @@ def aws(monkeypatch, template):
             )
         yield
     db._resource.cache_clear()
-    validate_order._s3.cache_clear()
+    storage.s3.cache_clear()
+
+
+@pytest.fixture
+def reports_bucket(aws, monkeypatch):
+    monkeypatch.setenv("REPORTS_BUCKET", "reports")
+    boto3.client("s3").create_bucket(
+        Bucket="reports",
+        CreateBucketConfiguration={"LocationConstraint": "eu-north-1"},
+    )
+
+
+@pytest.fixture(scope="session")
+def step_functions():
+    """A real client. It keeps its credentials when the other services are mocked."""
+    credentials = boto3.Session().get_credentials().get_frozen_credentials()
+    return boto3.client(
+        "stepfunctions",
+        region_name="eu-north-1",
+        aws_access_key_id=credentials.access_key,
+        aws_secret_access_key=credentials.secret_key,
+        aws_session_token=credentials.token,
+    )
 
 
 @pytest.fixture

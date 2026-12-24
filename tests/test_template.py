@@ -74,7 +74,15 @@ def functions():
 def test_every_function_has_its_own_handler():
     handlers = [function["Handler"] for function in functions().values()]
 
-    assert len(handlers) == len(set(handlers)) == 10
+    assert len(handlers) == len(set(handlers)) == 12
     for handler in handlers:
         module, name = handler.rsplit(".", 1)
         assert callable(getattr(import_module(module), name))
+
+
+def test_schedule_is_disabled_by_default(template):
+    schedule = properties("ReportingStateMachine")["Events"]["ReportSchedule"]
+
+    assert template["Parameters"]["ReportScheduleState"]["Default"] == "DISABLED"
+    assert schedule["Properties"]["State"] == {"Ref": "ReportScheduleState"}
+    assert schedule["Properties"]["ScheduleExpressionTimezone"] == "Europe/Istanbul"

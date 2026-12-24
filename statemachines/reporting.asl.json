@@ -1,0 +1,85 @@
+{
+  "Comment": "Creates one order summary report. If a step fails after its retries, the execution fails at that step and can be redriven.",
+  "QueryLanguage": "JSONata",
+  "StartAt": "AggregateOrders",
+  "States": {
+    "AggregateOrders": {
+      "Type": "Task",
+      "Comment": "Summarise the orders processed in the reporting period.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${AggregateOrdersFunctionArn}",
+        "Payload": {
+          "scheduledTime": "{% $states.input.scheduledTime %}",
+          "periodMinutes": "{% $states.input.periodMinutes %}"
+        }
+      },
+      "TimeoutSeconds": 310,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Output": "{% $states.result.Payload %}",
+      "Next": "WriteReport"
+    },
+    "WriteReport": {
+      "Type": "Task",
+      "Comment": "Store the report in S3. A period without orders also gets a report.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${WriteReportFunctionArn}",
+        "Payload": "{% $states.input %}"
+      },
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.TooManyRequestsException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransientDatabaseError"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 30,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Output": "{% $states.result.Payload %}",
+      "Next": "ReportCreated"
+    },
+    "ReportCreated": {
+      "Type": "Succeed"
+    }
+  }
+}

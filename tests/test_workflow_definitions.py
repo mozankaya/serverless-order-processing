@@ -1,4 +1,4 @@
-"""Checks the workflow definition without calling AWS."""
+"""Checks the workflow definitions without calling AWS."""
 
 import json
 import re
@@ -7,10 +7,17 @@ import pytest
 
 from conftest import TEMPLATE_PATH
 
-DEFINITION = (
-    TEMPLATE_PATH.parent / "statemachines" / "order_processing.asl.json"
-).read_text(encoding="utf-8")
-STATES = json.loads(DEFINITION)["States"]
+
+def read_definition(name):
+    path = TEMPLATE_PATH.parent / "statemachines" / name
+    return path.read_text(encoding="utf-8")
+
+
+DEFINITIONS = {
+    "OrderProcessingStateMachine": read_definition("order_processing.asl.json"),
+    "ReportingStateMachine": read_definition("reporting.asl.json"),
+}
+STATES = json.loads(DEFINITIONS["OrderProcessingStateMachine"])["States"]
 
 
 def all_states(states):
@@ -23,7 +30,8 @@ def all_states(states):
 
 LAMBDA_TASKS = {
     name: state
-    for name, state in all_states(STATES)
+    for definition in DEFINITIONS.values()
+    for name, state in all_states(json.loads(definition)["States"])
     if state.get("Resource") == "arn:aws:states:::lambda:invoke"
 }
 
@@ -64,7 +72,8 @@ def test_map_concurrency_is_limited():
     assert states["CheckProducts"]["MaxConcurrency"] == 5
 
 
-def test_every_placeholder_has_a_value(template):
-    state_machine = template["Resources"]["OrderProcessingStateMachine"]
+@pytest.mark.parametrize("name", DEFINITIONS)
+def test_every_placeholder_has_a_value(template, name):
+    state_machine = template["Resources"][name]
     values = state_machine["Properties"]["DefinitionSubstitutions"]
-    assert set(re.findall(r"\$\{(\w+)\}", DEFINITION)) == set(values)
+    assert set(re.findall(r"\$\{(\w+)\}", DEFINITIONS[name])) == set(values)

@@ -90,11 +90,18 @@ Exception: if `ConfirmOrder` stored the confirmation but its response was lost, 
 1. EventBridge Scheduler starts the workflow and passes the scheduled time.
 2. `AggregateOrders` calculates the period and summarises the orders.
 3. `WriteReport` writes the report under `reports/YYYY/MM/DD/`.
-4. Succeed. If an error persists after retries, Fail.
+4. Succeed. If an error persists after retries, the execution fails at that step and can be redriven.
 
 **Enabling the schedule**
 
-A template parameter turns the schedule on or off. It is **disabled by default**, so a deployment does not create recurring executions or charges. It is enabled for the demonstration and disabled again afterwards.
+The template parameter `ReportScheduleState` turns the schedule on or off. It is **`DISABLED` by default**, so a deployment does not create recurring executions or charges. It is enabled for the demonstration and disabled again afterwards.
+
+The parameter `ReportMode` selects the interval and the period together, so that reports have no gaps or overlaps:
+
+| `ReportMode` | Schedule | Period |
+|---|---|---|
+| `DAILY` (default) | Every day at 23:00 | 24 hours |
+| `DEMO` | Every 5 minutes | 5 minutes |
 
 **Period rules**
 
@@ -102,7 +109,7 @@ A template parameter turns the schedule on or off. It is **disabled by default**
 - The start of the period is inclusive and the end is exclusive. Consecutive reports never count the same order twice.
 - `AggregateOrders` runs a separate Query for **every** `reportDate` covered by the period and merges the results. For example, the daily 23:00 report covers two days, and so does a five-minute report that crosses midnight.
 - Every Query applies the `processedAt` range and reads all pages.
-- The report file name is derived from the end of the period. Repeating the same run overwrites the same file instead of creating a new one.
+- The report file name is derived from the end of the period in Istanbul time. Repeating the same run overwrites the same file instead of creating a new one.
 
 ### 2.3 Why Standard
 

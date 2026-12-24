@@ -24,19 +24,6 @@ ORDER = {
 ALL_STOCK = {"P100": (10, 0), "P200": (1, 0)}
 
 
-@pytest.fixture(scope="module")
-def step_functions():
-    """A real client. It keeps its credentials when the other services are mocked."""
-    credentials = boto3.Session().get_credentials().get_frozen_credentials()
-    return boto3.client(
-        "stepfunctions",
-        region_name="eu-north-1",
-        aws_access_key_id=credentials.access_key,
-        aws_secret_access_key=credentials.secret_key,
-        aws_session_token=credentials.token,
-    )
-
-
 @pytest.fixture
 def workflow(step_functions, store, template):
     s3 = boto3.client("s3")
