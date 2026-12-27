@@ -20,12 +20,15 @@ Payments and notifications are simulated. Customers, prices and stock are read f
 | [`src/shared/`](src/shared) | Code shared by the functions: database access, time and error types |
 | [`data/`](data) | Sample customers, products, order files and expected results |
 | [`scripts/`](scripts) | Database initialization, scenario tests on AWS and cleanup |
+| [`docs/architecture.png`](docs/architecture.png), [`.drawio`](docs/architecture.drawio) | Architecture diagram and its editable source |
 | [`docs/TEST_SCENARIOS.md`](docs/TEST_SCENARIOS.md) | Test inputs, expected results and actual results |
 | [`tests/`](tests) | Automated tests |
 
 ## Architecture
 
-> The architecture diagram will be added here.
+![System architecture diagram](docs/architecture.png)
+
+The editable source is [`docs/architecture.drawio`](docs/architecture.drawio).
 
 **Order processing**
 

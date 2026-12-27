@@ -44,7 +44,16 @@ After all orders were processed, the stock was `P100` 44, `P200` 25, `P300` 8 an
 
 ## Scheduled report (T11)
 
-The first report covered every order of the test run: 8 confirmed and 8 rejected.
+The first report covered 16 orders: 8 confirmed and 8 rejected.
+
+| Source | Confirmed | Rejected |
+|---|---|---|
+| T1–T10 | 6 (T1, T5, T6, T8, T9, T10) | 4 (T2, T3, T4, T7) |
+| Additional scenarios | 2 (notification failure, one last-unit order) | 3 (failure after payment, payment unavailable, the other last-unit order) |
+| [Redrive test](#failed-compensation-and-redrive) | 0 | 1 (`ORD-REDRIVE-*`, `PAYMENT_DECLINED`) |
+| **Total** | **8** | **8** |
+
+The eighth rejected order comes from the redrive test, which is not part of `run_scenarios.py`. It was redriven and rejected at about 01:18 Istanbul time, before the period ended at 01:19. The second upload of T8 is a duplicate and is not counted.
 
 ```json
 {
